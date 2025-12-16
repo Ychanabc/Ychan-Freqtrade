@@ -2,10 +2,11 @@ from collections.abc import AsyncIterator
 from typing import Any
 from uuid import uuid4
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 
 from freqtrade.constants import Config
 from freqtrade.enums import RunMode
+from freqtrade.i18n import _
 from freqtrade.persistence import Trade
 from freqtrade.persistence.models import _request_id_ctx_var
 from freqtrade.rpc.api_server.webserver_bgwork import ApiBG
@@ -44,6 +45,16 @@ def get_api_config() -> dict[str, Any]:
     return ApiServer._config["api_server"]
 
 
+def get_lang(request: Request, config=Depends(get_config)) -> str:
+    lang = request.query_params.get("lang")
+    if lang in ("en", "zh_CN"):
+        return lang
+    accept_lang = request.headers.get("accept-language", "")
+    if "zh" in accept_lang.lower():
+        return "zh_CN"
+    return config.get("language", "en")
+
+
 def _generate_exchange_key(config: Config) -> str:
     """
     Exchange key - used for caching the exchange object.
@@ -67,5 +78,5 @@ def get_message_stream():
 
 def is_webserver_mode(config=Depends(get_config)):
     if config["runmode"] != RunMode.WEBSERVER:
-        raise HTTPException(status_code=503, detail="Bot is not in the correct state.")
+        raise HTTPException(status_code=503, detail=_("Bot is not in the correct state."))
     return None

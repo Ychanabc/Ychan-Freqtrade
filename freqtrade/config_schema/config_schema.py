@@ -34,6 +34,12 @@ __VIA_ENV = "Recommended to be set via environment variable"
 CONF_SCHEMA = {
     "type": "object",
     "properties": {
+        "language": {
+            "description": "Language for user-facing messages.",
+            "type": "string",
+            "enum": ["en", "zh_CN"],
+            "default": "en",
+        },
         "max_open_trades": {
             "description": "Maximum number of open trades. -1 for unlimited.",
             "type": ["integer", "number"],

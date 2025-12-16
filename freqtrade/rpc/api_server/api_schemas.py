@@ -525,6 +525,8 @@ class StrategyResponse(BaseModel):
     strategy: str
     code: str
     timeframe: str | None
+    description: str | None = None
+    description_zh: str | None = None
 
 
 class AvailablePairs(BaseModel):

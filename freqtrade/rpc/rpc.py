@@ -33,6 +33,7 @@ from freqtrade.exceptions import ExchangeError, PricingError
 from freqtrade.exchange import Exchange, timeframe_to_minutes, timeframe_to_msecs
 from freqtrade.exchange.exchange_utils import price_to_precision
 from freqtrade.ft_types import AnnotationType
+from freqtrade.i18n import _
 from freqtrade.loggers import bufferHandler
 from freqtrade.persistence import CustomDataWrapper, KeyValueStore, Order, PairLocks, Trade
 from freqtrade.persistence.models import PairLock, custom_data_rpc_wrapper
@@ -883,29 +884,29 @@ class RPC:
             "starting_capital_fiat_ratio": starting_cap_fiat_ratio,
             "starting_capital_fiat_pct": round(starting_cap_fiat_ratio * 100, 2),
             "trade_count": trade_count,
-            "note": "Simulated balances" if self._freqtrade.config["dry_run"] else "",
+            "note": _("Simulated balances") if self._freqtrade.config["dry_run"] else "",
         }
 
     def _rpc_start(self) -> dict[str, str]:
         """Handler for start"""
         if self._freqtrade.state == State.RUNNING:
-            return {"status": "already running"}
+            return {"status": _("already running")}
 
         self._freqtrade.state = State.RUNNING
-        return {"status": "starting trader ..."}
+        return {"status": _("starting trader ...")}
 
     def _rpc_stop(self) -> dict[str, str]:
         """Handler for stop"""
         if self._freqtrade.state != State.STOPPED:
             self._freqtrade.state = State.STOPPED
-            return {"status": "stopping trader ..."}
+            return {"status": _("stopping trader ...")}
 
-        return {"status": "already stopped"}
+        return {"status": _("already stopped")}
 
     def _rpc_reload_config(self) -> dict[str, str]:
         """Handler for reload_config."""
         self._freqtrade.state = State.RELOAD_CONFIG
-        return {"status": "Reloading config ..."}
+        return {"status": _("Reloading config ...")}
 
     def _rpc_pause(self) -> dict[str, str]:
         """
@@ -918,13 +919,17 @@ class RPC:
             self._freqtrade.state = State.PAUSED
             return {
                 "status": (
-                    "starting bot with trader in paused state, no entries will occur. "
-                    "Run /start to enable entries."
+                    _(
+                        "starting bot with trader in paused state, no entries will occur. "
+                        "Run /start to enable entries."
+                    )
                 )
             }
 
         return {
-            "status": "paused, no more entries will occur from now. Run /start to enable entries."
+            "status": _(
+                "paused, no more entries will occur from now. Run /start to enable entries."
+            )
         }
 
     def _rpc_reload_trade_from_exchange(self, trade_id: int) -> dict[str, str]:

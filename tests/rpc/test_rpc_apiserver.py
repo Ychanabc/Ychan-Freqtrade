@@ -336,6 +336,16 @@ def test_api_stop_workflow(botclient):
     assert rc.json() == {"status": "already running"}
 
 
+def test_api_stop_workflow_i18n_zh_cn(botclient):
+    ftbot, client = botclient
+    assert ftbot.state == State.RUNNING
+
+    rc = client_post(client, f"{BASE_URI}/stop?lang=zh_CN")
+    assert_response(rc)
+    assert rc.json() == {"status": "正在停止交易程序..."}
+    assert ftbot.state == State.STOPPED
+
+
 def test_api__init__(default_conf, mocker):
     """
     Test __init__() method

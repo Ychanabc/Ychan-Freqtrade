@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse
 from freqtrade.configuration import running_in_docker
 from freqtrade.constants import Config
 from freqtrade.exceptions import OperationalException
+from freqtrade.i18n import locale_context
 from freqtrade.rpc.api_server.uvicorn_threaded import UvicornServer
 from freqtrade.rpc.api_server.webserver_bgwork import ApiBG
 from freqtrade.rpc.api_server.ws.message_stream import MessageStream
@@ -125,8 +126,14 @@ class ApiServer(RPCHandler):
         from freqtrade.rpc.api_server.api_v1 import router as api_v1
         from freqtrade.rpc.api_server.api_v1 import router_public as api_v1_public
         from freqtrade.rpc.api_server.api_ws import router as ws_router
-        from freqtrade.rpc.api_server.deps import is_webserver_mode
+        from freqtrade.rpc.api_server.deps import get_lang, is_webserver_mode
         from freqtrade.rpc.api_server.web_ui import router_ui
+
+        @app.middleware("http")
+        async def i18n_middleware(request, call_next):
+            lang = get_lang(request, config)  # type: ignore[arg-type]
+            with locale_context(lang):
+                return await call_next(request)
 
         app.include_router(api_v1_public, prefix="/api/v1")
 

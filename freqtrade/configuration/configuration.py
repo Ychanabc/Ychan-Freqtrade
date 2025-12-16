@@ -182,6 +182,10 @@ class Configuration:
         if config.get("force_entry_enable", False):
             logger.warning("`force_entry_enable` RPC message enabled.")
 
+        from freqtrade.i18n import set_default_locale
+
+        set_default_locale(config.get("language"))
+
         # Support for sd_notify
         if self.args.get("sd_notify"):
             config["internals"].update({"sd_notify": True})

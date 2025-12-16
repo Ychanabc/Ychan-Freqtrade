@@ -105,6 +105,9 @@ class IStrategy(ABC, HyperStrategyMixin):
         "exit": "GTC",
     }
 
+    description: str | None = None
+    description_zh: str | None = None
+
     # run "populate_indicators" only for new candle
     process_only_new_candles: bool = True
 

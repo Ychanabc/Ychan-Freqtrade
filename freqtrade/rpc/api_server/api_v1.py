@@ -2,13 +2,14 @@ import logging
 from copy import deepcopy
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.exceptions import HTTPException
 
 from freqtrade import __version__
 from freqtrade.data.history import get_datahandler
 from freqtrade.enums import CandleType, RunMode, State, TradingMode
 from freqtrade.exceptions import OperationalException
+from freqtrade.i18n import _, get_locale, get_supported_locales, get_translations, locale_context
 from freqtrade.rpc import RPC
 from freqtrade.rpc.api_server.api_pairlists import handleExchangePayload
 from freqtrade.rpc.api_server.api_schemas import (
@@ -105,6 +106,39 @@ router = APIRouter()
 def ping():
     """simple ping"""
     return {"status": "pong"}
+
+
+@router_public.get("/i18n", tags=["info"])
+def i18n_info(request: Request, config=Depends(get_config)):
+    default_locale = config.get("language", "en")
+    accept_lang = request.headers.get("accept-language", "")
+    detected_locale = "zh_CN" if "zh" in accept_lang.lower() else "en"
+    return {
+        "locale": get_locale(),
+        "default_locale": default_locale,
+        "detected_locale": detected_locale,
+        "supported_locales": sorted(get_supported_locales()),
+        "translations": get_translations(),
+    }
+
+
+@router_public.get("/i18n/{locale}", tags=["info"])
+def i18n_for_locale(locale: str, request: Request, config=Depends(get_config)):
+    default_locale = config.get("language", "en")
+    accept_lang = request.headers.get("accept-language", "")
+    detected_locale = "zh_CN" if "zh" in accept_lang.lower() else "en"
+
+    if locale not in get_supported_locales():
+        locale = default_locale
+
+    with locale_context(locale):
+        return {
+            "locale": get_locale(),
+            "default_locale": default_locale,
+            "detected_locale": detected_locale,
+            "supported_locales": sorted(get_supported_locales()),
+            "translations": get_translations(),
+        }
 
 
 @router.get("/version", response_model=Version, tags=["info"])
@@ -449,7 +483,9 @@ def list_strategies(config=Depends(get_config)):
 @router.get("/strategy/{strategy}", response_model=StrategyResponse, tags=["strategy"])
 def get_strategy(strategy: str, config=Depends(get_config)):
     if ":" in strategy:
-        raise HTTPException(status_code=500, detail="base64 encoded strategies are not allowed.")
+        raise HTTPException(
+            status_code=500, detail=_("base64 encoded strategies are not allowed.")
+        )
 
     config_ = deepcopy(config)
     from freqtrade.resolvers.strategy_resolver import StrategyResolver
@@ -459,13 +495,19 @@ def get_strategy(strategy: str, config=Depends(get_config)):
             strategy, config_, extra_dir=config_.get("strategy_path")
         )
     except OperationalException:
-        raise HTTPException(status_code=404, detail="Strategy not found")
+        raise HTTPException(status_code=404, detail=_("Strategy not found"))
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+    desc_en = getattr(strategy_obj, "description", None)
+    desc_zh = getattr(strategy_obj, "description_zh", None)
+    desc = desc_zh if get_locale() == "zh_CN" else desc_en
     return {
         "strategy": strategy_obj.get_strategy_name(),
         "code": strategy_obj.__source__,
         "timeframe": getattr(strategy_obj, "timeframe", None),
+        "description": desc,
+        "description_zh": desc_zh,
     }
 
 

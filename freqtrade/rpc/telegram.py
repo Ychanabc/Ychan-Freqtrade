@@ -38,6 +38,7 @@ from freqtrade.__init__ import __version__
 from freqtrade.constants import DUST_PER_COIN, Config
 from freqtrade.enums import MarketDirection, RPCMessageType, SignalDirection, TradingMode
 from freqtrade.exceptions import OperationalException
+from freqtrade.i18n import _
 from freqtrade.misc import chunks, plural
 from freqtrade.persistence import Trade
 from freqtrade.rpc import RPC, RPCException, RPCHandler
@@ -416,10 +417,10 @@ class Telegram(RPCHandler):
         emoji = "\N{CHECK MARK}" if is_fill else "\N{LARGE BLUE CIRCLE}"
 
         terminology = {
-            "1_enter": "New Trade",
-            "1_entered": "New Trade filled",
-            "x_enter": "Increasing position",
-            "x_entered": "Position increase filled",
+            "1_enter": _("New Trade"),
+            "1_entered": _("New Trade filled"),
+            "x_enter": _("Increasing position"),
+            "x_entered": _("Position increase filled"),
         }
 
         key = f"{'x' if msg['sub_trade'] else '1'}_{'entered' if is_fill else 'enter'}"
@@ -428,25 +429,35 @@ class Telegram(RPCHandler):
         message = (
             f"{emoji} *{self._exchange_from_msg(msg)}:*"
             f" {wording} (#{msg['trade_id']})\n"
-            f"*Pair:* `{msg['pair']}`\n"
+            f"*{_('Pair')}:* `{msg['pair']}`\n"
         )
         message += self._add_analyzed_candle(msg["pair"])
-        message += f"*Enter Tag:* `{msg['enter_tag']}`\n" if msg.get("enter_tag") else ""
-        message += f"*Amount:* `{round_value(msg['amount'], 8)}`\n"
-        message += f"*Direction:* `{msg['direction']}"
+        message += (
+            f"*{_('Enter Tag')}:* `{msg['enter_tag']}`\n" if msg.get("enter_tag") else ""
+        )
+        message += f"*{_('Amount')}:* `{round_value(msg['amount'], 8)}`\n"
+        message += f"*{_('Direction')}:* `{msg['direction']}"
         if msg.get("leverage") and msg.get("leverage", 1.0) != 1.0:
             message += f" ({msg['leverage']:.3g}x)"
         message += "`\n"
-        message += f"*Open Rate:* `{fmt_coin2(msg['open_rate'], msg['quote_currency'])}`\n"
+        open_rate_label = _("Open Rate")
+        open_rate = fmt_coin2(msg["open_rate"], msg["quote_currency"])
+        message += f"*{open_rate_label}:* `{open_rate}`\n"
         if msg["type"] == RPCMessageType.ENTRY and msg["current_rate"]:
-            message += (
-                f"*Current Rate:* `{fmt_coin2(msg['current_rate'], msg['quote_currency'])}`\n"
-            )
+            current_rate_label = _("Current Rate")
+            current_rate = msg["current_rate"]
+            quote_currency = msg["quote_currency"]
+            cur_rate = fmt_coin2(current_rate, quote_currency)
+            message += f"*{current_rate_label}:* `"
+            message += cur_rate
+            message += "`\n"
 
         profit_fiat_extra = self.__format_profit_fiat(msg, "stake_amount")  # type: ignore
         total = fmt_coin(msg["stake_amount"], msg["quote_currency"])
 
-        message += f"*{'New ' if msg['sub_trade'] else ''}Total:* `{total}{profit_fiat_extra}`"
+        message += (
+            f"*{_('New ') if msg['sub_trade'] else ''}{_('Total')}:* `{total}{profit_fiat_extra}`"
+        )
 
         return message
 
@@ -475,54 +486,72 @@ class Telegram(RPCHandler):
         is_final_exit = msg.get("is_final_exit", False) and is_sub_profit
         profit_prefix = "Sub " if is_sub_trade else ""
         cp_extra = ""
-        exit_wording = "Exited" if is_fill else "Exiting"
+        exit_wording = _("Exited") if is_fill else _("Exiting")
         if is_sub_trade or is_final_exit:
             cp_fiat = self.__format_profit_fiat(msg, "cumulative_profit")
 
             if is_final_exit:
                 profit_prefix = "Sub "
                 cp_extra = (
-                    f"*Final Profit:* `{format_pct(msg['final_profit_ratio'])} "
+                    f"*{_('Final Profit')}:* `{format_pct(msg['final_profit_ratio'])} "
                     f"({msg['cumulative_profit']:.8f} {msg['quote_currency']}{cp_fiat})`\n"
                 )
             else:
-                exit_wording = f"Partially {exit_wording.lower()}"
+                exit_wording = _("Partially exited") if is_fill else _("Partially exiting")
                 if msg["cumulative_profit"]:
                     cp_extra = (
-                        f"*Cumulative Profit:* `"
+                        f"*{_('Cumulative Profit')}:* `"
                         f"{fmt_coin(msg['cumulative_profit'], msg['stake_currency'])}{cp_fiat}`\n"
                     )
-        enter_tag = f"*Enter Tag:* `{msg['enter_tag']}`\n" if msg.get("enter_tag") else ""
+        enter_tag = (
+            f"*{_('Enter Tag')}:* `{msg['enter_tag']}`\n" if msg.get("enter_tag") else ""
+        )
+
+        profit_label = (
+            f"{profit_prefix}{_('Profit')}"
+            if is_fill
+            else f"{_('Unrealized')} {profit_prefix}{_('Profit')}"
+        )
+
         message = (
             f"{self._get_exit_emoji(msg)} *{self._exchange_from_msg(msg)}:* "
             f"{exit_wording} {msg['pair']} (#{msg['trade_id']})\n"
             f"{self._add_analyzed_candle(msg['pair'])}"
-            f"*{f'{profit_prefix}Profit' if is_fill else f'Unrealized {profit_prefix}Profit'}:* "
+            f"*{profit_label}:* "
             f"`{format_pct(msg['profit_ratio'])}{profit_extra}`\n"
             f"{cp_extra}"
             f"{enter_tag}"
-            f"*Exit Reason:* `{msg['exit_reason']}`\n"
-            f"*Direction:* `{msg['direction']}"
+            f"*{_('Exit Reason')}:* `{msg['exit_reason']}`\n"
+            f"*{_('Direction')}:* `{msg['direction']}"
             f"{leverage_text}`\n"
-            f"*Amount:* `{round_value(msg['amount'], 8)}`\n"
-            f"*Open Rate:* `{fmt_coin2(msg['open_rate'], msg['quote_currency'])}`\n"
+            f"*{_('Amount')}:* `{round_value(msg['amount'], 8)}`\n"
+            f"*{_('Open Rate')}:* `{fmt_coin2(msg['open_rate'], msg['quote_currency'])}`\n"
         )
         if msg["type"] == RPCMessageType.EXIT and msg["current_rate"]:
             message += (
-                f"*Current Rate:* `{fmt_coin2(msg['current_rate'], msg['quote_currency'])}`\n"
+                f"*{_('Current Rate')}:* `"
+                f"{fmt_coin2(msg['current_rate'], msg['quote_currency'])}`\n"
             )
             if msg["order_rate"]:
-                message += f"*Exit Rate:* `{fmt_coin2(msg['order_rate'], msg['quote_currency'])}`"
+                message += (
+                    f"*{_('Exit Rate')}:* "
+                    f"`{fmt_coin2(msg['order_rate'], msg['quote_currency'])}`"
+                )
         elif msg["type"] == RPCMessageType.EXIT_FILL:
-            message += f"*Exit Rate:* `{fmt_coin2(msg['close_rate'], msg['quote_currency'])}`"
+            message += (
+                f"*{_('Exit Rate')}:* "
+                f"`{fmt_coin2(msg['close_rate'], msg['quote_currency'])}`"
+            )
 
         if is_sub_trade:
             stake_amount_fiat = self.__format_profit_fiat(msg, "stake_amount")
 
             rem = fmt_coin(msg["stake_amount"], msg["quote_currency"])
-            message += f"\n*Remaining:* `{rem}{stake_amount_fiat}`"
+            message += f"\n*{_('Remaining')}:* `{rem}{stake_amount_fiat}`"
         else:
-            message += f"\n*Duration:* `{duration} ({duration_min:.1f} min)`"
+            message += (
+                f"\n*{_('Duration')}:* `{duration} ({duration_min:.1f} {_('min')})`"
+            )
         return message
 
     def __format_profit_fiat(
@@ -552,31 +581,32 @@ class Telegram(RPCHandler):
             message_side = "enter" if msg["type"] == RPCMessageType.ENTRY_CANCEL else "exit"
             message = (
                 f"\N{WARNING SIGN} *{self._exchange_from_msg(msg)}:* "
-                f"Cancelling {'partial ' if msg.get('sub_trade') else ''}"
-                f"{message_side} Order for {msg['pair']} "
-                f"(#{msg['trade_id']}). Reason: {msg['reason']}."
+                f"{_('Cancelling')} "
+                f"{_('partial') + ' ' if msg.get('sub_trade') else ''}"
+                f"{message_side} {_('Order')} {_('for')} {msg['pair']} "
+                f"(#{msg['trade_id']}). {_('Reason')}: {msg['reason']}."
             )
 
         elif msg["type"] == RPCMessageType.PROTECTION_TRIGGER:
             message = (
-                f"*Protection* triggered due to {msg['reason']}. "
-                f"`{msg['pair']}` will be locked until `{msg['lock_end_time']}`."
+                f"*{_('Protection')}* {_('triggered due to')} {msg['reason']}. "
+                f"`{msg['pair']}` {_('will be locked until')} `{msg['lock_end_time']}`."
             )
 
         elif msg["type"] == RPCMessageType.PROTECTION_TRIGGER_GLOBAL:
             message = (
-                f"*Protection* triggered due to {msg['reason']}. "
-                f"*All pairs* will be locked until `{msg['lock_end_time']}`."
+                f"*{_('Protection')}* {_('triggered due to')} {msg['reason']}. "
+                f"*{_('All pairs')}* {_('will be locked until')} `{msg['lock_end_time']}`."
             )
 
         elif msg["type"] == RPCMessageType.STATUS:
-            message = f"*Status:* `{msg['status']}`"
+            message = f"*{_('Status')}:* `{msg['status']}`"
 
         elif msg["type"] == RPCMessageType.WARNING:
-            message = f"\N{WARNING SIGN} *Warning:* `{msg['status']}`"
+            message = f"\N{WARNING SIGN} *{_('Warning')}:* `{msg['status']}`"
         elif msg["type"] == RPCMessageType.EXCEPTION:
             # Errors will contain exceptions, which are wrapped in triple ticks.
-            message = f"\N{WARNING SIGN} *ERROR:* \n {msg['status']}"
+            message = f"\N{WARNING SIGN} *{_('ERROR')}:* \n {msg['status']}"
 
         elif msg["type"] == RPCMessageType.STARTUP:
             message = f"{msg['status']}"
@@ -766,41 +796,63 @@ class Telegram(RPCHandler):
             r["profit_abs_r"] = fmt_coin(r["profit_abs"], r["quote_currency"])
             r["realized_profit_r"] = fmt_coin(r["realized_profit"], r["quote_currency"])
             r["total_profit_abs_r"] = fmt_coin(r["total_profit_abs"], r["quote_currency"])
+            dir_label = _("Short") if r.get("is_short") else _("Long")
+            leverage_suffix = (
+                f" ` ({r['leverage']}x)`" if r.get("leverage") else ""
+            )
+            direction_label = _("Direction")
+            direction_line = f"*{direction_label}:* `" + dir_label + "`" + leverage_suffix
+            enter_tag_line = ""
+            if r["enter_tag"]:
+                enter_tag_label = _("Enter Tag")
+                enter_tag_line = f"*{enter_tag_label}:* `{r['enter_tag']}`"
+            exit_reason_line = ""
+            if r.get("exit_reason"):
+                exit_reason_line = f"*{_('Exit Reason')}:* `{r['exit_reason']}`"
+
             lines = [
-                f"*Trade ID:* `{r['trade_id']}`"
+                f"*{_('Trade ID')}:* `{r['trade_id']}`"
                 + (f" `(since {r['open_date_hum']})`" if r["is_open"] else ""),
-                f"*Current Pair:* {r['pair']}",
-                (
-                    f"*Direction:* {'`Short`' if r.get('is_short') else '`Long`'}"
-                    + (f" ` ({r['leverage']}x)`" if r.get("leverage") else "")
-                ),
-                f"*Amount:* `{r['amount']} ({r['stake_amount_r']})`",
-                f"*Total invested:* `{r['max_stake_amount_r']}`" if position_adjust else "",
-                f"*Enter Tag:* `{r['enter_tag']}`" if r["enter_tag"] else "",
-                f"*Exit Reason:* `{r['exit_reason']}`" if r.get("exit_reason") else "",
+                f"*{_('Current Pair')}:* {r['pair']}",
+                direction_line,
+                f"*{_('Amount')}:* `{r['amount']} ({r['stake_amount_r']})`",
+                f"*{_('Total invested')}:* `{r['max_stake_amount_r']}`" if position_adjust else "",
+                enter_tag_line,
+                exit_reason_line,
             ]
 
             if position_adjust:
                 max_buy_str = f"/{max_entries + 1}" if (max_entries > 0) else ""
                 lines.extend(
                     [
-                        f"*Number of Entries:* `{r['nr_of_successful_entries']}{max_buy_str}`",
-                        f"*Number of Exits:* `{r['nr_of_successful_exits']}`",
+                        (
+                            f"*{_('Number of Entries')}:* "
+                            f"`{r['nr_of_successful_entries']}{max_buy_str}`"
+                        ),
+                        f"*{_('Number of Exits')}:* `{r['nr_of_successful_exits']}`",
                     ]
                 )
 
             lines.extend(
                 [
-                    f"*Open Rate:* `{round_value(r['open_rate'], 8)}`",
-                    f"*Close Rate:* `{round_value(r['close_rate'], 8)}`" if r["close_rate"] else "",
-                    f"*Open Date:* `{r['open_date']}`",
-                    f"*Close Date:* `{r['close_date']}`" if r["close_date"] else "",
+                    f"*{_('Open Rate')}:* `{round_value(r['open_rate'], 8)}`",
                     (
-                        f" \n*Current Rate:* `{round_value(r['current_rate'], 8)}`"
+                        f"*{_('Close Rate')}:* `{round_value(r['close_rate'], 8)}`"
+                        if r["close_rate"]
+                        else ""
+                    ),
+                    f"*{_('Open Date')}:* `{r['open_date']}`",
+                    f"*{_('Close Date')}:* `{r['close_date']}`" if r["close_date"] else "",
+                    (
+                        f" \n*{_('Current Rate')}:* `{round_value(r['current_rate'], 8)}`"
                         if r["is_open"]
                         else ""
                     ),
-                    ("*Unrealized Profit:* " if r["is_open"] else "*Close Profit: *")
+                    (
+                        f"*{_('Unrealized Profit')}:* "
+                        if r["is_open"]
+                        else f"*{_('Close Profit')}:* "
+                    )
                     + f"`{format_pct(r['profit_ratio'])}` `({r['profit_abs_r']})`",
                 ]
             )
@@ -811,12 +863,12 @@ class Telegram(RPCHandler):
                     and r.get("realized_profit_ratio") is not None
                 ):
                     lines.append(
-                        f"*Realized Profit:* `{format_pct(r['realized_profit_ratio'])} "
+                        f"*{_('Realized Profit')}:* `{format_pct(r['realized_profit_ratio'])} "
                         f"({r['realized_profit_r']})`"
                     )
                 if r.get("total_profit_ratio") is not None:
                     lines.append(
-                        f"*Total Profit:* `{format_pct(r['total_profit_ratio'])} "
+                        f"*{_('Total Profit')}:* `{format_pct(r['total_profit_ratio'])} "
                         f"({r['total_profit_abs_r']})`"
                     )
 
@@ -824,7 +876,7 @@ class Telegram(RPCHandler):
                 lines.append(" ")
                 # Adding liquidation only if it is not None
                 if liquidation := r.get("liquidation_price"):
-                    lines.append(f"*Liquidation:* `{round_value(liquidation, 8)}`")
+                    lines.append(f"*{_('Liquidation')}:* `{round_value(liquidation, 8)}`")
 
                 if (
                     r["stop_loss_abs"] != r["initial_stop_loss_abs"]
@@ -832,22 +884,22 @@ class Telegram(RPCHandler):
                 ):
                     # Adding initial stoploss only if it is different from stoploss
                     lines.append(
-                        f"*Initial Stoploss:* `{r['initial_stop_loss_abs']:.8f}` "
+                        f"*{_('Initial Stoploss')}:* `{r['initial_stop_loss_abs']:.8f}` "
                         f"`({format_pct(r['initial_stop_loss_ratio'])})`"
                     )
 
                 # Adding stoploss and stoploss percentage only if it is not None
                 lines.append(
-                    f"*Stoploss:* `{round_value(r['stop_loss_abs'], 8)}` "
+                    f"*{_('Stoploss')}:* `{round_value(r['stop_loss_abs'], 8)}` "
                     + (f"`({format_pct(r['stop_loss_ratio'])})`" if r["stop_loss_ratio"] else "")
                 )
                 lines.append(
-                    f"*Stoploss distance:* `{round_value(r['stoploss_current_dist'], 8)}` "
+                    f"*{_('Stoploss distance')}:* `{round_value(r['stoploss_current_dist'], 8)}` "
                     f"`({format_pct(r['stoploss_current_dist_ratio'])})`"
                 )
                 if open_orders := r.get("open_orders"):
                     lines.append(
-                        f"*Open Order:* `{open_orders}`"
+                        f"*{_('Open Order')}:* `{open_orders}`"
                         + (f"- `{r['exit_order_status']}`" if r["exit_order_status"] else "")
                     )
 
@@ -962,13 +1014,13 @@ class Telegram(RPCHandler):
                 f"{val.header} (count)",
                 f"{stake_cur}",
                 f"{fiat_disp_cur}",
-                "Profit %",
-                "Trades",
+                _("Profit %"),
+                _("Trades"),
             ],
             tablefmt="simple",
         )
         message = (
-            f"<b>{val.message} Profit over the last {timescale} {val.message2}</b>:\n"
+            f"<b>{val.message} {_('Profit over the last')} {timescale} {val.message2}</b>:\n"
             f"<pre>{stats_tab}</pre>"
         )
         await self._send_msg(
@@ -1206,21 +1258,29 @@ class Telegram(RPCHandler):
         stats = self._rpc._rpc_stats()
 
         reason_map = {
-            "roi": "ROI",
-            "stop_loss": "Stoploss",
-            "trailing_stop_loss": "Trail. Stop",
-            "stoploss_on_exchange": "Stoploss",
-            "exit_signal": "Exit Signal",
-            "force_exit": "Force Exit",
-            "emergency_exit": "Emergency Exit",
+            "roi": _("ROI"),
+            "stop_loss": _("Stoploss"),
+            "trailing_stop_loss": _("Trail. Stop"),
+            "stoploss_on_exchange": _("Stoploss"),
+            "exit_signal": _("Exit Signal"),
+            "force_exit": _("Force Exit"),
+            "emergency_exit": _("Emergency Exit"),
         }
         exit_reasons_tabulate = [
             [reason_map.get(reason, reason), sum(count.values()), count["wins"], count["losses"]]
             for reason, count in stats["exit_reasons"].items()
         ]
-        exit_reasons_msg = "No trades yet."
+        exit_reasons_msg = _("No trades yet.")
         for reason in chunks(exit_reasons_tabulate, 25):
-            exit_reasons_msg = tabulate(reason, headers=["Exit Reason", "Exits", "Wins", "Losses"])
+            exit_reasons_msg = tabulate(
+                reason,
+                headers=[
+                    _("Exit Reason"),
+                    _("Exits"),
+                    _("Wins"),
+                    _("Losses"),
+                ],
+            )
             if len(exit_reasons_tabulate) > 25:
                 await self._send_msg(f"```\n{exit_reasons_msg}```", ParseMode.MARKDOWN)
                 exit_reasons_msg = ""
@@ -1229,23 +1289,19 @@ class Telegram(RPCHandler):
         duration_msg = tabulate(
             [
                 [
-                    "Wins",
-                    (
-                        str(timedelta(seconds=durations["wins"]))
-                        if durations["wins"] is not None
-                        else "N/A"
-                    ),
+                    _("Wins"),
+                    dt_humanize_delta(durations["wins"]["avg"]),
                 ],
                 [
-                    "Losses",
-                    (
-                        str(timedelta(seconds=durations["losses"]))
-                        if durations["losses"] is not None
-                        else "N/A"
-                    ),
+                    _("Losses"),
+                    dt_humanize_delta(durations["losses"]["avg"]),
+                ],
+                [
+                    _("Draws"),
+                    dt_humanize_delta(durations["draws"]["avg"]),
                 ],
             ],
-            headers=["", "Avg. Duration"],
+            headers=["", _("Avg. Duration")],
         )
         msg = f"""```\n{exit_reasons_msg}```\n```\n{duration_msg}```"""
 
@@ -1351,7 +1407,7 @@ class Telegram(RPCHandler):
         :return: None
         """
         msg = self._rpc._rpc_start()
-        await self._send_msg(f"Status: `{msg['status']}`")
+        await self._send_msg(f"{_('Status')}: `{msg['status']}`")
 
     @authorized_only
     async def _stop(self, update: Update, context: CallbackContext) -> None:
@@ -1363,7 +1419,7 @@ class Telegram(RPCHandler):
         :return: None
         """
         msg = self._rpc._rpc_stop()
-        await self._send_msg(f"Status: `{msg['status']}`")
+        await self._send_msg(f"{_('Status')}: `{msg['status']}`")
 
     @authorized_only
     async def _reload_config(self, update: Update, context: CallbackContext) -> None:
@@ -1375,7 +1431,7 @@ class Telegram(RPCHandler):
         :return: None
         """
         msg = self._rpc._rpc_reload_config()
-        await self._send_msg(f"Status: `{msg['status']}`")
+        await self._send_msg(f"{_('Status')}: `{msg['status']}`")
 
     @authorized_only
     async def _pause(self, update: Update, context: CallbackContext) -> None:
@@ -1387,7 +1443,7 @@ class Telegram(RPCHandler):
         :return: None
         """
         msg = self._rpc._rpc_pause()
-        await self._send_msg(f"Status: `{msg['status']}`")
+        await self._send_msg(f"{_('Status')}: `{msg['status']}`")
 
     @authorized_only
     async def _reload_trade_from_exchange(self, update: Update, context: CallbackContext) -> None:
@@ -1395,10 +1451,10 @@ class Telegram(RPCHandler):
         Handler for /reload_trade <tradeid>.
         """
         if not context.args or len(context.args) == 0:
-            raise RPCException("Trade-id not set.")
+            raise RPCException(_("Trade-id not set."))
         trade_id = int(context.args[0])
         msg = self._rpc._rpc_reload_trade_from_exchange(trade_id)
-        await self._send_msg(f"Status: `{msg['status']}`")
+        await self._send_msg(f"{_('Status')}: `{msg['status']}`")
 
     @authorized_only
     async def _force_exit(self, update: Update, context: CallbackContext) -> None:
@@ -1420,7 +1476,7 @@ class Telegram(RPCHandler):
                     self._config["stake_currency"], fiat_currency
                 )
             except RPCException:
-                await self._send_msg(msg="No open trade found.")
+                await self._send_msg(msg=_("No open trade found."))
                 return
             trades = []
             for trade in statlist:
@@ -1433,9 +1489,9 @@ class Telegram(RPCHandler):
             buttons_aligned = self._layout_inline_keyboard(trade_buttons, cols=1)
 
             buttons_aligned.append(
-                [InlineKeyboardButton(text="Cancel", callback_data="force_exit__cancel")]
+                [InlineKeyboardButton(text=_("Cancel"), callback_data="force_exit__cancel")]
             )
-            await self._send_msg(msg="Which trade?", keyboard=buttons_aligned)
+            await self._send_msg(msg=_("Which trade?"), keyboard=buttons_aligned)
 
     async def _force_exit_action(self, trade_id: str):
         if trade_id != "cancel":
@@ -1454,7 +1510,7 @@ class Telegram(RPCHandler):
                 trade_id = query.data.split("__")[1].split(" ")[0]
                 if trade_id == "cancel":
                     await query.answer()
-                    await query.edit_message_text(text="Force exit canceled.")
+                    await query.edit_message_text(text=_("Force exit canceled."))
                     return
                 trade: Trade | None = (
                     Trade.get_trades(trade_filter=Trade.id == int(trade_id)).first()
@@ -1464,11 +1520,16 @@ class Telegram(RPCHandler):
                 await query.answer()
                 if trade:
                     await query.edit_message_text(
-                        text=f"Manually exiting Trade #{trade_id}, {trade.pair}"
+                        text=_("Manually exiting Trade #{trade_id}, {pair}").format(
+                            trade_id=trade_id,
+                            pair=trade.pair,
+                        )
                     )
                     await self._force_exit_action(trade_id)
                 else:
-                    await query.edit_message_text(text=f"Trade {trade_id} not found.")
+                    await query.edit_message_text(
+                        text=_("Trade {trade_id} not found.").format(trade_id=trade_id)
+                    )
 
     async def _force_enter_action(self, pair, price: float | None, order_side: SignalDirection):
         if pair != "cancel":
@@ -1493,13 +1554,18 @@ class Telegram(RPCHandler):
                 payload = query.data.split("__")[1]
                 if payload == "cancel":
                     await query.answer()
-                    await query.edit_message_text(text="Force enter canceled.")
+                    await query.edit_message_text(text=_("Force enter canceled."))
                     return
                 if payload and "_||_" in payload:
                     pair, side = payload.split("_||_")
                     order_side = SignalDirection(side)
                     await query.answer()
-                    await query.edit_message_text(text=f"Manually entering {order_side} for {pair}")
+                    await query.edit_message_text(
+                        text=_("Manually entering {order_side} for {pair}").format(
+                            order_side=order_side,
+                            pair=pair,
+                        )
+                    )
                     await self._force_enter_action(pair, None, order_side)
 
     @staticmethod
@@ -1534,10 +1600,12 @@ class Telegram(RPCHandler):
             buttons_aligned = self._layout_inline_keyboard(pair_buttons)
 
             buttons_aligned.append(
-                [InlineKeyboardButton(text="Cancel", callback_data="force_enter__cancel")]
+                [InlineKeyboardButton(text=_("Cancel"), callback_data="force_enter__cancel")]
             )
             await self._send_msg(
-                msg="Which pair?", keyboard=buttons_aligned, query=update.callback_query
+                msg=_("Which pair?"),
+                keyboard=buttons_aligned,
+                query=update.callback_query,
             )
 
     @authorized_only
@@ -1567,14 +1635,15 @@ class Telegram(RPCHandler):
                 for trade in trades["trades"]
             ],
             headers=[
-                "Close Date",
-                "Pair (ID L/S)" if nonspot else "Pair (ID)",
-                f"Profit ({stake_cur})",
+                _("Close Date"),
+                _("Pair (ID L/S)") if nonspot else _("Pair (ID)"),
+                f"{_('Profit')} ({stake_cur})",
             ],
             tablefmt="simple",
         )
-        message = f"<b>{min(trades['trades_count'], nrecent)} recent trades</b>:\n" + (
-            f"<pre>{trades_tab}</pre>" if trades["trades_count"] > 0 else ""
+        message = (
+            f"<b>{min(trades['trades_count'], nrecent)} {_('recent trades')}</b>:\n"
+            + (f"<pre>{trades_tab}</pre>" if trades["trades_count"] > 0 else "")
         )
         await self._send_msg(message, parse_mode=ParseMode.HTML)
 
@@ -1588,12 +1657,12 @@ class Telegram(RPCHandler):
         :return: None
         """
         if not context.args or len(context.args) == 0:
-            raise RPCException("Trade-id not set.")
+            raise RPCException(_("Trade-id not set."))
         trade_id = int(context.args[0])
         msg = self._rpc._rpc_delete(trade_id)
         await self._send_msg(
             f"{msg['result_msg']}\n"
-            "Please make sure to take care of this asset on the exchange manually."
+            + _("Please make sure to take care of this asset on the exchange manually.")
         )
 
     @authorized_only
@@ -1606,10 +1675,10 @@ class Telegram(RPCHandler):
         :return: None
         """
         if not context.args or len(context.args) == 0:
-            raise RPCException("Trade-id not set.")
+            raise RPCException(_("Trade-id not set."))
         trade_id = int(context.args[0])
         self._rpc._rpc_cancel_open_order(trade_id)
-        await self._send_msg("Open order canceled.")
+        await self._send_msg(_("Open order canceled."))
 
     @authorized_only
     async def _performance(self, update: Update, context: CallbackContext) -> None:
@@ -1695,11 +1764,13 @@ class Telegram(RPCHandler):
             pair = context.args[0]
 
         trades = self._rpc._rpc_exit_reason_performance(pair)
-        output = "*Exit Reason Performance:*\n"
+        output = f"*{_('Exit Reason Performance')}:*\n"
         for i, trade in enumerate(trades):
             stat_line = (
                 f"{i + 1}.\t `{trade['exit_reason']}\t"
-                f"{fmt_coin(trade['profit_abs'], self._config['stake_currency'])} "
+                f"{trade['trades']}\t{trade['wins']}\t{trade['losses']}`\n"
+            )
+            stat_line += (
                 f"({format_pct(trade['profit_ratio'])}) "
                 f"({trade['count']})`\n"
             )
@@ -1767,7 +1838,7 @@ class Telegram(RPCHandler):
         counts = self._rpc._rpc_count()
         message = tabulate(
             {k: [v] for k, v in counts.items()},
-            headers=["current", "max", "total stake"],
+            headers=[_("current"), _("max"), _("total stake")],
             tablefmt="simple",
         )
         message = f"<pre>{message}</pre>"
@@ -1788,7 +1859,7 @@ class Telegram(RPCHandler):
         """
         rpc_locks = self._rpc._rpc_locks()
         if not rpc_locks["locks"]:
-            await self._send_msg("No active locks.", parse_mode=ParseMode.HTML)
+            await self._send_msg(_("No active locks."), parse_mode=ParseMode.HTML)
 
         for locks in chunks(rpc_locks["locks"], 25):
             message = tabulate(
@@ -1796,7 +1867,7 @@ class Telegram(RPCHandler):
                     [lock["id"], lock["pair"], lock["lock_end_time"], lock["reason"]]
                     for lock in locks
                 ],
-                headers=["ID", "Pair", "Until", "Reason"],
+                headers=[_("ID"), _("Pair"), _("Until"), _("Reason")],
                 tablefmt="simple",
             )
             message = f"<pre>{escape(message)}</pre>"
@@ -1835,7 +1906,10 @@ class Telegram(RPCHandler):
             if "baseonly" in context.args:
                 whitelist["whitelist"] = [pair.split("/")[0] for pair in whitelist["whitelist"]]
 
-        message = f"Using whitelist `{whitelist['method']}` with {whitelist['length']} pairs\n"
+        message = (
+            f"{_('Using whitelist')} `{whitelist['method']}` "
+            f"{_('with')} {whitelist['length']} {_('pairs')}\n"
+        )
         message += f"`{', '.join(whitelist['whitelist'])}`"
 
         logger.debug(message)
@@ -1851,12 +1925,12 @@ class Telegram(RPCHandler):
 
     async def send_blacklist_msg(self, blacklist: dict):
         errmsgs = []
-        for _, error in blacklist["errors"].items():
-            errmsgs.append(f"Error: {error['error_msg']}")
+        for _key, error in blacklist["errors"].items():
+            errmsgs.append(f"{_('Error')}: {error['error_msg']}")
         if errmsgs:
             await self._send_msg("\n".join(errmsgs))
 
-        message = f"Blacklist contains {blacklist['length']} pairs\n"
+        message = f"{_('Blacklist contains')} {blacklist['length']} {_('pairs')}\n"
         message += f"`{', '.join(blacklist['blacklist'])}`"
 
         logger.debug(message)
@@ -1910,82 +1984,158 @@ class Telegram(RPCHandler):
         :param update: message update
         :return: None
         """
-        force_enter_text = (
-            "*/forcelong <pair> [<rate>]:* `Instantly buys the given pair. "
-            "Optionally takes a rate at which to buy "
-            "(only applies to limit orders).` \n"
+        lines: list[str] = []
+
+        pause_help = _("Pause the new entries for trader, but handles open trades gracefully")
+        stopentry_help = _("Stops entering, but handles open trades gracefully")
+        forceexit_help = _(
+            "Instantly exits the given trade or all trades, regardless of profit"
         )
-        if self._rpc._freqtrade.trading_mode != TradingMode.SPOT:
-            force_enter_text += (
-                "*/forceshort <pair> [<rate>]:* `Instantly shorts the given pair. "
-                "Optionally takes a rate at which to sell "
-                "(only applies to limit orders).` \n"
+        alias_forceexit_help = _("Alias to /forceexit")
+        forcelong_help = _(
+            "Instantly buys the given pair. Optionally takes a rate at which to buy "
+            "(only applies to limit orders)."
+        )
+        forceshort_help = _(
+            "Instantly shorts the given pair. Optionally takes a rate at which to sell "
+            "(only applies to limit orders)."
+        )
+        delete_help = _("Instantly delete the given trade in the database")
+        reload_trade_help = _("Reload trade from exchange Orders")
+        cancel_open_order_help = _(
+            "Cancels open orders for trade. Only valid when the trade has open orders."
+        )
+        alias_cancel_open_order_help = _("Alias to /cancel_open_order")
+        whitelist_help = _(
+            "Show current whitelist. Optionally in order and/or only displaying the base "
+            "currency of each pairing."
+        )
+        blacklist_help = _(
+            "Show current blacklist, or adds one or more pairs to the blacklist."
+        )
+        blacklist_delete_help = _(
+            "Delete pair / pattern from blacklist. Will reset on reload_conf."
+        )
+        reload_config_help = _("Reload configuration file")
+        unlock_help = _("Unlock this Pair (or this lock id if it's numeric)")
+        show_config_help = _("Show running configuration")
+        locks_help = _("Show currently locked pairs")
+        balance_help = _("Show bot managed balance per currency")
+        balance_total_help = _("Show account balance per currency")
+        logs_help = _("Show latest logs - defaults to 10")
+        count_help = _(
+            "Show number of active trades compared to allowed number of trades"
+        )
+        health_help = _(
+            "Show latest process timestamp - defaults to 1970-01-01 00:00:00"
+        )
+        marketdir_help = _(
+            "Updates the user managed variable that represents the current market direction. "
+            "If no direction is provided the currently set market direction will be output."
+        )
+        list_custom_data_help = _("List custom_data for Trade ID & Key combo.")
+        list_custom_data_no_key_help = _(
+            "If no Key is supplied it will list all key-value pairs found for that Trade ID."
+        )
+        status_help = _("Lists all open trades")
+        status_tradeid_help = _("Lists one or more specific trades.")
+        status_tradeid_sep_help = _("Separate multiple <trade_id> with a blank space.")
+        status_table_help = _("will display trades in a table")
+        status_pending_buy_help = _("pending buy orders are marked with an asterisk (*)")
+        status_pending_sell_help = _(
+            "pending sell orders are marked with a double asterisk (**)"
+        )
+        entries_help = _("Shows the enter_tag performance")
+        exits_help = _("Shows the exit reason performance")
+        mix_tags_help = _("Shows combined entry tag + exit reason performance")
+        trades_help = _("Lists last closed trades (limited to 10 by default)")
+        profit_help = _(
+            "Lists cumulative profit from all finished trades, over the last n days"
+        )
+        profit_long_help = _(
+            "Lists cumulative profit from all finished long trades, over the last n days"
+        )
+        profit_short_help = _(
+            "Lists cumulative profit from all finished short trades, over the last n days"
+        )
+        performance_help = _("Show performance of each finished trade grouped by pair")
+        daily_help = _("Shows profit or loss per day, over the last n days")
+        weekly_help = _("Shows statistics per week, over the last n weeks")
+        monthly_help = _("Shows statistics per month, over the last n months")
+        stats_help = _(
+            "Shows Wins / losses by Sell reason as well as Avg. holding durations for buys "
+            "and sells."
+        )
+        help_help = _("This help message")
+        version_help = _("Show version")
+
+        lines.append(f"_{_('Bot Control')}_")
+        lines.append("------------")
+        lines.append(f"*/start:* `{_('Starts the trader')}`")
+        lines.append(f"*/pause:* `{pause_help}`")
+        lines.append(f"*/stop:* `{_('Stops the trader')}`")
+        lines.append(f"*/stopentry:* `{stopentry_help}`")
+        lines.append(f"*/forceexit <trade_id>|all:* `{forceexit_help}`")
+        lines.append(f"*/fx <trade_id>|all:* `{alias_forceexit_help}`")
+
+        if self._config.get("force_entry_enable", False):
+            lines.append(
+                f"*/forcelong <pair> [<rate>]:* `{forcelong_help}`"
             )
-        message = (
-            "_Bot Control_\n"
-            "------------\n"
-            "*/start:* `Starts the trader`\n"
-            "*/pause:* `Pause the new entries for trader, but handles open trades gracefully`\n"
-            "*/stop:* `Stops the trader`\n"
-            "*/stopentry:* `Stops entering, but handles open trades gracefully` \n"
-            "*/forceexit <trade_id>|all:* `Instantly exits the given trade or all trades, "
-            "regardless of profit`\n"
-            "*/fx <trade_id>|all:* `Alias to /forceexit`\n"
-            f"{force_enter_text if self._config.get('force_entry_enable', False) else ''}"
-            "*/delete <trade_id>:* `Instantly delete the given trade in the database`\n"
-            "*/reload_trade <trade_id>:* `Reload trade from exchange Orders`\n"
-            "*/cancel_open_order <trade_id>:* `Cancels open orders for trade. "
-            "Only valid when the trade has open orders.`\n"
-            "*/coo <trade_id>|all:* `Alias to /cancel_open_order`\n"
-            "*/whitelist [sorted] [baseonly]:* `Show current whitelist. Optionally in "
-            "order and/or only displaying the base currency of each pairing.`\n"
-            "*/blacklist [pair]:* `Show current blacklist, or adds one or more pairs "
-            "to the blacklist.` \n"
-            "*/blacklist_delete [pairs]| /bl_delete [pairs]:* "
-            "`Delete pair / pattern from blacklist. Will reset on reload_conf.` \n"
-            "*/reload_config:* `Reload configuration file` \n"
-            "*/unlock <pair|id>:* `Unlock this Pair (or this lock id if it's numeric)`\n"
-            "_Current state_\n"
-            "------------\n"
-            "*/show_config:* `Show running configuration` \n"
-            "*/locks:* `Show currently locked pairs`\n"
-            "*/balance:* `Show bot managed balance per currency`\n"
-            "*/balance total:* `Show account balance per currency`\n"
-            "*/logs [limit]:* `Show latest logs - defaults to 10` \n"
-            "*/count:* `Show number of active trades compared to allowed number of trades`\n"
-            "*/health* `Show latest process timestamp - defaults to 1970-01-01 00:00:00` \n"
-            "*/marketdir [long | short | even | none]:* `Updates the user managed variable "
-            "that represents the current market direction. If no direction is provided `"
-            "`the currently set market direction will be output.` \n"
-            "*/list_custom_data <trade_id> <key>:* `List custom_data for Trade ID & Key combo.`\n"
-            "`If no Key is supplied it will list all key-value pairs found for that Trade ID.`\n"
-            "_Statistics_\n"
-            "------------\n"
-            "*/status <trade_id>|[table]:* `Lists all open trades`\n"
-            "         *<trade_id> :* `Lists one or more specific trades.`\n"
-            "                        `Separate multiple <trade_id> with a blank space.`\n"
-            "         *table :* `will display trades in a table`\n"
-            "                `pending buy orders are marked with an asterisk (*)`\n"
-            "                `pending sell orders are marked with a double asterisk (**)`\n"
-            "*/entries <pair|none>:* `Shows the enter_tag performance`\n"
-            "*/exits <pair|none>:* `Shows the exit reason performance`\n"
-            "*/mix_tags <pair|none>:* `Shows combined entry tag + exit reason performance`\n"
-            "*/trades [limit]:* `Lists last closed trades (limited to 10 by default)`\n"
-            "*/profit [<n>]:* `Lists cumulative profit from all finished trades, "
-            "over the last n days`\n"
-            "*/profit_long [<n>]:* `Lists cumulative profit from all finished long trades, "
-            "over the last n days`\n"
-            "*/profit_short [<n>]:* `Lists cumulative profit from all finished short trades, "
-            "over the last n days`\n"
-            "*/performance:* `Show performance of each finished trade grouped by pair`\n"
-            "*/daily <n>:* `Shows profit or loss per day, over the last n days`\n"
-            "*/weekly <n>:* `Shows statistics per week, over the last n weeks`\n"
-            "*/monthly <n>:* `Shows statistics per month, over the last n months`\n"
-            "*/stats:* `Shows Wins / losses by Sell reason as well as "
-            "Avg. holding durations for buys and sells.`\n"
-            "*/help:* `This help message`\n"
-            "*/version:* `Show version`\n"
+            if self._rpc._freqtrade.trading_mode != TradingMode.SPOT:
+                lines.append(
+                    f"*/forceshort <pair> [<rate>]:* `{forceshort_help}`"
+                )
+
+        lines.append(f"*/delete <trade_id>:* `{delete_help}`")
+        lines.append(f"*/reload_trade <trade_id>:* `{reload_trade_help}`")
+        lines.append(f"*/cancel_open_order <trade_id>:* `{cancel_open_order_help}`")
+        lines.append(f"*/coo <trade_id>|all:* `{alias_cancel_open_order_help}`")
+        lines.append(f"*/whitelist [sorted] [baseonly]:* `{whitelist_help}`")
+        lines.append(f"*/blacklist [pair]:* `{blacklist_help}`")
+        lines.append(
+            f"*/blacklist_delete [pairs]| /bl_delete [pairs]:* `{blacklist_delete_help}`"
         )
+        lines.append(f"*/reload_config:* `{reload_config_help}`")
+        lines.append(f"*/unlock <pair|id>:* `{unlock_help}`")
+
+        lines.append(f"_{_('Current state')}_")
+        lines.append("------------")
+        lines.append(f"*/show_config:* `{show_config_help}`")
+        lines.append(f"*/locks:* `{locks_help}`")
+        lines.append(f"*/balance:* `{balance_help}`")
+        lines.append(f"*/balance total:* `{balance_total_help}`")
+        lines.append(f"*/logs [limit]:* `{logs_help}`")
+        lines.append(f"*/count:* `{count_help}`")
+        lines.append(f"*/health* `{health_help}`")
+        lines.append(f"*/marketdir [long | short | even | none]:* `{marketdir_help}`")
+        lines.append(f"*/list_custom_data <trade_id> <key>:* `{list_custom_data_help}`")
+        lines.append(f"`{list_custom_data_no_key_help}`")
+
+        lines.append(f"_{_('Statistics')}_")
+        lines.append("------------")
+        lines.append(f"*/status <trade_id>|[table]:* `{status_help}`")
+        lines.append(f"         *<trade_id> :* `{status_tradeid_help}`")
+        lines.append(f"                        `{status_tradeid_sep_help}`")
+        lines.append(f"         *table :* `{status_table_help}`")
+        lines.append(f"                `{status_pending_buy_help}`")
+        lines.append(f"                `{status_pending_sell_help}`")
+        lines.append(f"*/entries <pair|none>:* `{entries_help}`")
+        lines.append(f"*/exits <pair|none>:* `{exits_help}`")
+        lines.append(f"*/mix_tags <pair|none>:* `{mix_tags_help}`")
+        lines.append(f"*/trades [limit]:* `{trades_help}`")
+        lines.append(f"*/profit [<n>]:* `{profit_help}`")
+        lines.append(f"*/profit_long [<n>]:* `{profit_long_help}`")
+        lines.append(f"*/profit_short [<n>]:* `{profit_short_help}`")
+        lines.append(f"*/performance:* `{performance_help}`")
+        lines.append(f"*/daily <n>:* `{daily_help}`")
+        lines.append(f"*/weekly <n>:* `{weekly_help}`")
+        lines.append(f"*/monthly <n>:* `{monthly_help}`")
+        lines.append(f"*/stats:* `{stats_help}`")
+        lines.append(f"*/help:* `{help_help}`")
+        lines.append(f"*/version:* `{version_help}`")
+
+        message = "\n".join(lines) + "\n"
 
         await self._send_msg(message, parse_mode=ParseMode.MARKDOWN)
 
@@ -1996,9 +2146,9 @@ class Telegram(RPCHandler):
         Shows the last process timestamp
         """
         health = self._rpc.health()
-        message = f"Last process: `{health['last_process_loc']}`\n"
-        message += f"Initial bot start: `{health['bot_start_loc']}`\n"
-        message += f"Last bot restart: `{health['bot_startup_loc']}`"
+        message = f"{_('Last process')}: `{health['last_process_loc']}`\n"
+        message += f"{_('Initial bot start')}: `{health['bot_start_loc']}`\n"
+        message += f"{_('Last bot restart')}: `{health['bot_startup_loc']}`"
         await self._send_msg(message)
 
     @authorized_only
@@ -2011,9 +2161,9 @@ class Telegram(RPCHandler):
         :return: None
         """
         strategy_version = self._rpc._freqtrade.strategy.version()
-        version_string = f"*Version:* `{__version__}`"
+        version_string = f"*{_('Version')}:* `{__version__}`"
         if strategy_version is not None:
-            version_string += f"\n*Strategy version: * `{strategy_version}`"
+            version_string += f"\n*{_('Strategy version')}:* `{strategy_version}`"
 
         await self._send_msg(version_string)
 
@@ -2030,37 +2180,38 @@ class Telegram(RPCHandler):
 
         if val["trailing_stop"]:
             sl_info = (
-                f"*Initial Stoploss:* `{val['stoploss']}`\n"
-                f"*Trailing stop positive:* `{val['trailing_stop_positive']}`\n"
-                f"*Trailing stop offset:* `{val['trailing_stop_positive_offset']}`\n"
-                f"*Only trail above offset:* `{val['trailing_only_offset_is_reached']}`\n"
+                f"*{_('Initial Stoploss')}:* `{val['stoploss']}`\n"
+                f"*{_('Trailing stop positive')}:* `{val['trailing_stop_positive']}`\n"
+                f"*{_('Trailing stop offset')}:* `{val['trailing_stop_positive_offset']}`\n"
+                f"*{_('Only trail above offset')}:* `{val['trailing_only_offset_is_reached']}`\n"
             )
 
         else:
-            sl_info = f"*Stoploss:* `{val['stoploss']}`\n"
+            sl_info = f"*{_('Stoploss')}:* `{val['stoploss']}`\n"
 
         if val["position_adjustment_enable"]:
             pa_info = (
-                f"*Position adjustment:* On\n"
-                f"*Max enter position adjustment:* `{val['max_entry_position_adjustment']}`\n"
+                f"*{_('Position adjustment')}:* {_('On')}\n"
+                f"*{_('Max enter position adjustment')}:* "
+                f"`{val['max_entry_position_adjustment']}`\n"
             )
         else:
-            pa_info = "*Position adjustment:* Off\n"
+            pa_info = f"*{_('Position adjustment')}:* {_('Off')}\n"
 
         await self._send_msg(
-            f"*Mode:* `{'Dry-run' if val['dry_run'] else 'Live'}`\n"
-            f"*Exchange:* `{val['exchange']}`\n"
-            f"*Market: * `{val['trading_mode']}`\n"
-            f"*Stake per trade:* `{val['stake_amount']} {val['stake_currency']}`\n"
-            f"*Max open Trades:* `{val['max_open_trades']}`\n"
-            f"*Minimum ROI:* `{val['minimal_roi']}`\n"
-            f"*Entry strategy:* ```\n{json.dumps(val['entry_pricing'])}```\n"
-            f"*Exit strategy:* ```\n{json.dumps(val['exit_pricing'])}```\n"
+            f"*{_('Mode')}:* `{_('Dry-run') if val['dry_run'] else _('Live')}`\n"
+            f"*{_('Exchange')}:* `{val['exchange']}`\n"
+            f"*{_('Market')}:* `{val['trading_mode']}`\n"
+            f"*{_('Stake per trade')}:* `{val['stake_amount']} {val['stake_currency']}`\n"
+            f"*{_('Max open Trades')}:* `{val['max_open_trades']}`\n"
+            f"*{_('Minimum ROI')}:* `{val['minimal_roi']}`\n"
+            f"*{_('Entry strategy')}:* ```\n{json.dumps(val['entry_pricing'])}```\n"
+            f"*{_('Exit strategy')}:* ```\n{json.dumps(val['exit_pricing'])}```\n"
             f"{sl_info}"
             f"{pa_info}"
-            f"*Timeframe:* `{val['timeframe']}`\n"
-            f"*Strategy:* `{val['strategy']}`\n"
-            f"*Current state:* `{val['state']}`"
+            f"*{_('Use exit signal')}:* `{val['use_exit_signal']}`\n"
+            f"*{_('Exit profit only')}:* `{val['exit_profit_only']}`\n"
+            f"*{_('Exit profit offset')}:* `{val['exit_profit_offset']}`\n"
         )
 
     @authorized_only
@@ -2074,7 +2225,7 @@ class Telegram(RPCHandler):
         """
         try:
             if not context.args or len(context.args) == 0:
-                raise RPCException("Trade-id not set.")
+                raise RPCException(_("Trade-id not set."))
             trade_id = int(context.args[0])
             key = None if len(context.args) < 2 else str(context.args[1])
 
@@ -2083,27 +2234,35 @@ class Telegram(RPCHandler):
             if len(results) > 0:
                 trade_custom_data = results[0]["custom_data"]
                 messages.append(
-                    "Found custom-data entr" + ("ies: " if len(trade_custom_data) > 1 else "y: ")
+                    _("Found custom-data entries:")
+                    if len(trade_custom_data) > 1
+                    else _("Found custom-data entry:")
                 )
                 for custom_data in trade_custom_data:
                     lines = [
-                        f"*Key:* `{custom_data['key']}`",
-                        f"*Type:* `{custom_data['type']}`",
-                        f"*Value:* `{custom_data['value']}`",
-                        f"*Create Date:* `{format_date(custom_data['created_at'])}`",
-                        f"*Update Date:* `{format_date(custom_data['updated_at'])}`",
+                        f"*{_('Key')}:* `{custom_data['key']}`",
+                        f"*{_('Type')}:* `{custom_data['type']}`",
+                        f"*{_('Value')}:* `{custom_data['value']}`",
+                        f"*{_('Create Date')}:* `{format_date(custom_data['created_at'])}`",
+                        f"*{_('Update Date')}:* `{format_date(custom_data['updated_at'])}`",
                     ]
                     # Filter empty lines using list-comprehension
                     messages.append("\n".join([line for line in lines if line]))
                 for msg in messages:
                     if len(msg) > MAX_MESSAGE_LENGTH:
-                        msg = "Message dropped because length exceeds "
-                        msg += f"maximum allowed characters: {MAX_MESSAGE_LENGTH}"
+                        msg = _(
+                            "Message dropped because length exceeds "
+                            "maximum allowed characters: {max}"
+                        ).format(max=MAX_MESSAGE_LENGTH)
                         logger.warning(msg)
                     await self._send_msg(msg)
             else:
-                message = f"Didn't find any custom-data entries for Trade ID: `{trade_id}`"
-                message += f" and Key: `{key}`." if key is not None else ""
+                message = _(
+                    "Didn't find any custom-data entries for Trade ID: `{trade_id}`"
+                ).format(trade_id=trade_id)
+                message += (
+                    _(" and Key: `{key}`.").format(key=key) if key is not None else ""
+                )
                 await self._send_msg(message)
 
         except RPCException as e:
@@ -2120,12 +2279,12 @@ class Telegram(RPCHandler):
         if reload_able:
             reply_markup = InlineKeyboardMarkup(
                 [
-                    [InlineKeyboardButton("Refresh", callback_data=callback_path)],
+                    [InlineKeyboardButton(_("Refresh"), callback_data=callback_path)],
                 ]
             )
         else:
             reply_markup = InlineKeyboardMarkup([[]])
-        msg += f"\nUpdated: {datetime.now().ctime()}"
+        msg += f"\n{_('Updated')}: {datetime.now().ctime()}"
         if not query.message:
             return
 
@@ -2170,7 +2329,7 @@ class Telegram(RPCHandler):
             return
         if reload_able and self._config["telegram"].get("reload", True):
             reply_markup = InlineKeyboardMarkup(
-                [[InlineKeyboardButton("Refresh", callback_data=callback_path)]]
+                [[InlineKeyboardButton(_("Refresh"), callback_data=callback_path)]]
             )
         else:
             if keyboard is not None:
@@ -2229,21 +2388,27 @@ class Telegram(RPCHandler):
             if new_market_dir is not None:
                 self._rpc._update_market_direction(new_market_dir)
                 await self._send_msg(
-                    "Successfully updated market direction"
-                    f" from *{old_market_dir}* to *{new_market_dir}*."
+                    _("Successfully updated market direction from *{old}* to *{new}*.").format(
+                        old=old_market_dir,
+                        new=new_market_dir,
+                    )
                 )
             else:
                 raise RPCException(
-                    "Invalid market direction provided. \n"
-                    "Valid market directions: *long, short, even, none*"
+                    _("Invalid market direction provided.")
+                    + "\n"
+                    + _("Valid market directions: *long, short, even, none*")
                 )
         elif context.args is not None and len(context.args) == 0:
             old_market_dir = self._rpc._get_market_direction()
-            await self._send_msg(f"Currently set market direction: *{old_market_dir}*")
+            await self._send_msg(
+                _("Currently set market direction: *{old}*").format(old=old_market_dir)
+            )
         else:
             raise RPCException(
-                "Invalid usage of command /marketdir. \n"
-                "Usage: */marketdir [short |  long | even | none]*"
+                _("Invalid usage of command /marketdir.")
+                + "\n"
+                + _("Usage: */marketdir [short | long | even | none]*")
             )
 
     async def _tg_info(self, update: Update, context: CallbackContext) -> None:
